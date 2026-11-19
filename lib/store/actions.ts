@@ -18,6 +18,7 @@ import { getSubscriptionState } from '@/lib/subscription/state';
 import { validateProductFields, checkBatchFits, validatePriceTiers, validateMultibuy } from '@/lib/store/product-validation';
 import { resolveEffectiveCost, type PriceTier } from '@/lib/store/pricing';
 import { MAX_PHOTOS_PER_ZIP } from '@/lib/store/bulk-import/zip';
+import { removeUnreferencedProductImages } from '@/lib/store/product-image-cleanup';
 import { SORT_MODE_IDS, type SortMode } from '@/lib/storefront/sorting';
 
 // Section item schema (without the min-1 array constraint — dashboard can have 0)
@@ -1058,26 +1059,6 @@ export async function deleteStoreProduct(
     .eq('store_id', store.id)
     .maybeSingle();
 
-  if (product?.image_urls && product.image_urls.length > 0) {
-    const paths = product.image_urls.map((url) => {
-      try {
-        const u = new URL(url);
-        const match = u.pathname.match(/\/product-images\/(.+)$/);
-        return match ? match[1] : null;
-      } catch {
-        return null;
-      }
-    }).filter((p): p is string => p !== null);
-
-    if (paths.length > 0) {
-      try {
-        await admin.storage.from('product-images').remove(paths);
-      } catch (e) {
-        console.warn('[deleteStoreProduct] storage remove failed:', e);
-      }
-    }
-  }
-
   const { error } = await admin
     .from('products')
     .delete()
@@ -1085,6 +1066,12 @@ export async function deleteStoreProduct(
     .eq('store_id', store.id);
 
   if (error) return { error: 'No se pudo borrar el producto.' };
+
+  // Rows are gone: only remove files no other product/variant still uses.
+  await removeUnreferencedProductImages(admin, product?.image_urls ?? [], {
+    excludeProductIds: [productId],
+    storeId: store.id,
+  });
 
   revalidatePath('/dashboard', 'layout');
   return { ok: true };
@@ -1127,37 +1114,38 @@ export async function bulkDeleteProducts(
     return { error: 'Uno o más productos no pertenecen a tu tienda.' };
   }
 
-  // Borrado de imágenes de Storage, best-effort — igual que deleteStoreProduct.
-  const paths = ids.flatMap((id) => {
-    const imageUrls = ownedById.get(id)?.image_urls;
-    if (!imageUrls) return [];
-    return imageUrls
-      .map((url) => {
-        try {
-          const u = new URL(url);
-          const match = u.pathname.match(/\/product-images\/(.+)$/);
-          return match ? match[1] : null;
-        } catch {
-          return null;
-        }
-      })
-      .filter((p): p is string => p !== null);
-  });
-
-  if (paths.length > 0) {
-    try {
-      await admin.storage.from('product-images').remove(paths);
-    } catch (e) {
-      console.warn('[bulkDeleteProducts] storage remove failed:', e);
-    }
-  }
-
   const { error } = await admin.from('products').delete().eq('store_id', store.id).in('id', ids);
 
   if (error) return { error: 'No se pudieron borrar los productos.' };
 
+  // Rows are gone: only remove files no other product/variant still uses.
+  await removeUnreferencedProductImages(
+    admin,
+    ids.flatMap((id) => ownedById.get(id)?.image_urls ?? []),
+    { excludeProductIds: ids, storeId: store.id }
+  );
+
   revalidatePath('/dashboard', 'layout');
   return { ok: true, deleted: ids.length };
+}
+
+// ---------------------------------------------------------------------------
+// cleanupRemovedProductImages — called after a product edit is saved, with the
+// URLs dropped (or uploaded and discarded) during the edit. Deletes only files
+// inside the owner's store folder that nothing else references.
+// ---------------------------------------------------------------------------
+
+export async function cleanupRemovedProductImages(
+  urls: string[]
+): Promise<{ ok: true } | { error: string }> {
+  const { store } = await requireOwnerStore();
+  if (!store) return { error: 'No se encontró la tienda.' };
+  if (!Array.isArray(urls) || urls.some((u) => typeof u !== 'string')) {
+    return { error: 'Datos inválidos.' };
+  }
+
+  await removeUnreferencedProductImages(createAdminClient(), urls, { storeId: store.id });
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------

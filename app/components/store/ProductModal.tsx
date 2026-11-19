@@ -8,9 +8,8 @@ import { X, Loader2 } from 'lucide-react';
 import { ImageUpload } from './ImageUpload';
 import { VariantsSection } from './VariantsSection';
 import { Select } from '@/app/components/Select';
-import { deleteImage } from '@/lib/onboarding/storage';
 import { uploadProductImageAction } from '@/lib/onboarding/upload-actions';
-import { saveStoreProduct, countUncostedOrders, backfillProductCost } from '@/lib/store/actions';
+import { saveStoreProduct, cleanupRemovedProductImages, countUncostedOrders, backfillProductCost } from '@/lib/store/actions';
 import { ConfirmModal } from '@/app/components/ConfirmModal';
 import { toast } from '@/lib/toast';
 import type { Section, Product } from '@/lib/onboarding/state';
@@ -87,6 +86,7 @@ export function ProductModal({ storeId, sections, product, priceTiers, nextPosit
   const managesTiers = priceTiers !== undefined;
   const isEdit = !!product;
   const [imageUrls, setImageUrls] = useState<string[]>(product?.image_urls ?? []);
+  const [sessionUploads, setSessionUploads] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   // Variants state: has variants → hide stock input, show read-only aggregate
@@ -151,11 +151,13 @@ export function ProductModal({ storeId, sections, product, priceTiers, nextPosit
       throw new Error(result.message ?? 'Error al subir la imagen. Intentá de nuevo.');
     }
     setImageUrls((prev) => [...prev, result.url]);
+    setSessionUploads((prev) => [...prev, result.url]);
     return result.url;
   };
 
+  // Only drops the URL locally; files are cleaned up server-side after a
+  // successful save (other products may still reference the same file).
   const handleImageDelete = async (url: string) => {
-    await deleteImage(url, 'product-images');
     setImageUrls((prev) => prev.filter((u) => u !== url));
   };
 
@@ -225,6 +227,19 @@ export function ProductModal({ storeId, sections, product, priceTiers, nextPosit
       setServerError(result.error);
       setSaving(false);
       return;
+    }
+
+    // Files dropped during this edit (original or uploaded now, not in the final
+    // list) are removed server-side only if nothing else references them.
+    const removedUrls = [...new Set([...(product?.image_urls ?? []), ...sessionUploads])].filter(
+      (u) => !imageUrls.includes(u)
+    );
+    if (removedUrls.length > 0) {
+      try {
+        await cleanupRemovedProductImages(removedUrls);
+      } catch (e) {
+        console.warn('[ProductModal] image cleanup failed:', e);
+      }
     }
 
     const savedProduct: Product = {
