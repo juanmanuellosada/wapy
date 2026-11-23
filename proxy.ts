@@ -1,5 +1,5 @@
-import { createServerClient } from "@supabase/ssr";
-import { createClient } from "@supabase/supabase-js";
+import { auth } from "@/lib/auth/better-auth";
+import { createAdminClient } from "@/lib/supabase/postgrest";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
  * Responsibilities:
  * 1. Auth protection: /onboarding/*, /dashboard/*, /admin/* require a valid session.
  * 2. Role-based routing: /admin/* requires role='superadmin'; others → /onboarding.
- * 3. Session cookie refresh: @supabase/ssr refreshes access tokens on every matched request.
+ * 3. Session refresh: Better Auth extends the session cookie when it is read.
  *
  * Public storefronts are handled by the /[slug] dynamic route — no subdomain routing needed.
  *
@@ -40,35 +40,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Build a mutable response to carry refreshed cookies forward.
-  let response = NextResponse.next({
-    request: { headers: request.headers },
-  });
-
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        // Read cookies from the incoming request.
-        getAll: () => request.cookies.getAll(),
-        // Write refreshed cookies to both the request (for downstream handlers)
-        // and the response (so the browser receives the updated tokens).
-        setAll: (cookiesToSet) => {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            request.cookies.set(name, value);
-            response.cookies.set(name, value, options);
-          });
-        },
-      },
-    }
-  );
-
-  // getUser() contacts Supabase Auth to return a verified user (not just a
-  // cached cookie) and refreshes the session if the access token is near expiry.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Validates the Better Auth session cookie against the database.
+  const session = await auth.api.getSession({ headers: request.headers });
+  const user = session?.user ?? null;
 
   // No session → redirect to /login with the original path preserved.
   if (!user) {
@@ -83,10 +57,7 @@ export async function proxy(request: NextRequest) {
   // can fail to read public.users via users_select_self under some
   // session-refresh edge cases, which would incorrectly redirect superadmins.
   if (pathname.startsWith("/admin")) {
-    const admin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    const admin = createAdminClient();
     const { data: userRow } = await admin
       .from("users")
       .select("role")
@@ -100,7 +71,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  return response;
+  return NextResponse.next();
 }
 
 export const config = {

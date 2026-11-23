@@ -24,6 +24,12 @@ const mockCreateServerClient = vi.fn();
 vi.mock('@/lib/supabase/server', () => ({
   createAdminClient: () => mockCreateAdminClient(),
   createServerClient: () => mockCreateServerClient(),
+  // The session user now comes from getAuthUser(); keep driving it through
+  // the same mockCreateServerClient().auth.getUser() fixture.
+  getAuthUser: async () => {
+    const { data } = await mockCreateServerClient().auth.getUser();
+    return data.user;
+  },
 }));
 
 const {

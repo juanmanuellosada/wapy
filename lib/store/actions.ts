@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { z } from 'zod';
 import {
   basicsSchema,
@@ -42,9 +42,7 @@ const sectionItemSchema = z.object({
 
 async function requireOwner() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login');
   return user;
 }

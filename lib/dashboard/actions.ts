@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { checkSlugAvailable } from '@/lib/onboarding/actions';
 import { getStoreMpConnectionStatus } from '@/lib/store/checkout/oauth';
 
@@ -13,9 +13,7 @@ import { getStoreMpConnectionStatus } from '@/lib/store/checkout/oauth';
 
 async function requireOwner() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login?redirect=/dashboard');
   return user;
 }

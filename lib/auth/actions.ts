@@ -1,6 +1,8 @@
 'use server';
 
-import { createServerClient } from '@/lib/supabase/server';
+import { headers } from 'next/headers';
+import { APIError } from 'better-auth/api';
+import { auth } from './better-auth';
 import { createAdminClient } from '@/lib/supabase/server';
 import { validateWhitelistSignup } from './validation';
 import { signupSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from './schemas';
@@ -67,20 +69,22 @@ export async function signupAction(
     return { error: messages[validation.error] ?? 'No podemos crear tu cuenta con este mail.' };
   }
 
-  const supabase = await createServerClient();
-  const { data, error: signUpError } = await supabase.auth.signUp({ email, password });
-
-  if (signUpError || !data.user) {
-    if (signUpError) {
-      const msg = (signUpError.message ?? '').toLowerCase();
-      const isAlreadyExists =
-        (signUpError as { code?: string }).code === 'user_already_exists' ||
-        signUpError.status === 422 ||
-        msg.includes('already registered') ||
-        msg.includes('already been registered');
-      if (isAlreadyExists) {
-        return { error: 'Ya existe una cuenta con este email. Iniciá sesión.' };
-      }
+  // Better Auth creates the user (the on_auth_user_created trigger adds the
+  // public.users row) and emails the verification link. The account cannot
+  // sign in until the link is opened; then it lands on its role destination.
+  try {
+    await auth.api.signUpEmail({
+      body: {
+        email,
+        password,
+        name: email.split('@')[0],
+        callbackURL: getRoleDestination(validation.grant_role),
+      },
+      headers: await headers(),
+    });
+  } catch (err) {
+    if (err instanceof APIError && (err.body?.code === 'USER_ALREADY_EXISTS' || err.body?.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL')) {
+      return { error: 'Ya existe una cuenta con este email. Iniciá sesión.' };
     }
     return { error: 'Hubo un error al crear tu cuenta. Intentá de nuevo.' };
   }
@@ -116,10 +120,14 @@ export async function loginAction(
   const { email, password } = parsed.data;
   const redirectTo = (formData.get('redirectTo') as string | null) ?? '';
 
-  const supabase = await createServerClient();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-
-  if (error || !data.user) {
+  let data: { user: { id: string } };
+  try {
+    // nextCookies() sets the session cookie on this server action's response.
+    data = await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
+  } catch (err) {
+    if (err instanceof APIError && err.body?.code === 'EMAIL_NOT_VERIFIED') {
+      return { error: 'Todavía no confirmaste tu mail. Te reenviamos el link de confirmación.' };
+    }
     return { error: 'Mail o contraseña incorrectos.' };
   }
 
@@ -160,12 +168,13 @@ export async function forgotPasswordAction(
   }
 
   const { email } = parsed.data;
-  const supabase = await createServerClient();
-
-  // We intentionally ignore the error to avoid account enumeration
-  await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${APP_URL}/reset-password`,
-  });
+  // Better Auth answers the same whether or not the email exists, so this
+  // does not reveal accounts. The link lands on /reset-password?token=...
+  try {
+    await auth.api.requestPasswordReset({ body: { email, redirectTo: `${APP_URL}/reset-password` } });
+  } catch {
+    // Ignored on purpose: same response for every email.
+  }
 
   return { sent: true };
 }
@@ -188,12 +197,20 @@ export async function resetPasswordAction(
   }
 
   const { password } = parsed.data;
-  const supabase = await createServerClient();
-  const { data, error } = await supabase.auth.updateUser({ password });
-
-  if (error || !data.user) {
+  const token = (formData.get('token') as string | null) ?? '';
+  if (!token) {
     return { error: 'No pudimos actualizar tu contraseña. El link puede haber expirado.' };
   }
+
+  // The reset token identifies the user; read it before it is consumed.
+  const userId = await userIdForResetToken(token);
+  try {
+    await auth.api.resetPassword({ body: { token, newPassword: password } });
+  } catch {
+    return { error: 'No pudimos actualizar tu contraseña. El link puede haber expirado.' };
+  }
+  if (!userId) return { redirect: '/login' };
+  const data = { user: { id: userId } };
 
   // Fetch role to redirect correctly
   const admin = createAdminClient();
@@ -205,4 +222,10 @@ export async function resetPasswordAction(
 
   const role = userRow?.role ?? 'owner';
   return { redirect: getRoleDestination(role) };
+}
+
+async function userIdForResetToken(token: string): Promise<string | null> {
+  const ctx = await auth.$context;
+  const row = await ctx.internalAdapter.findVerificationValue(`reset-password:${token}`);
+  return row?.value ?? null;
 }

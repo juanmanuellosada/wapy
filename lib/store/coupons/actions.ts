@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { normalizeCouponCode, isCouponValid, calculateDiscount } from './validity';
 
 // ---------------------------------------------------------------------------
@@ -66,9 +66,7 @@ const couponSchema = z.object({
 
 async function requireOwnerStore() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login');
   const admin = createAdminClient();
   const { data: store } = await admin

@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/nextjs';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { getPlanLimits } from '@/lib/plans/limits';
 import type { PlanId } from '@/lib/plans/limits';
 import { optimizeImage } from '@/lib/images/optimize';
@@ -15,9 +15,7 @@ import { optimizeImage } from '@/lib/images/optimize';
 
 async function requireOwnerStore() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login');
   const admin = createAdminClient();
   const { data: store } = await admin
@@ -974,8 +972,7 @@ export async function uploadVariantImage(
   }
 
   // Verify authenticated user owns the variant via store chain
-  const serverClient = await createServerClient();
-  const { data: { user } } = await serverClient.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return { ok: false, error: 'No autenticado.' };
 
   try {

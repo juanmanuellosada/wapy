@@ -1,6 +1,6 @@
 'use server';
 
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { MAX_SIZE_BYTES, validateLogoFile, validateProductImageFile } from './storage';
 import { optimizeImage } from '@/lib/images/optimize';
 
@@ -38,7 +38,7 @@ export async function uploadStoreLogoAction(formData: FormData): Promise<LogoUpl
 
   // Verify authenticated user
   const serverClient = await createServerClient();
-  const { data: { user } } = await serverClient.auth.getUser();
+  const user = await getAuthUser();
   if (!user) {
     return { ok: false, error: 'unauthorized' };
   }
@@ -95,7 +95,7 @@ export async function uploadStoreBannerAction(formData: FormData): Promise<LogoU
   }
 
   const serverClient = await createServerClient();
-  const { data: { user } } = await serverClient.auth.getUser();
+  const user = await getAuthUser();
   if (!user) {
     return { ok: false, error: 'unauthorized' };
   }
@@ -152,7 +152,7 @@ export async function uploadProductImageAction(formData: FormData): Promise<Prod
 
   // Verify authenticated user
   const serverClient = await createServerClient();
-  const { data: { user } } = await serverClient.auth.getUser();
+  const user = await getAuthUser();
   if (!user) {
     return { ok: false, error: 'unauthorized' };
   }

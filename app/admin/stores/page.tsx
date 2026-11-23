@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { AdminShell } from '../_components/AdminShell';
 import { getSubscriptionState } from '@/lib/subscription/state';
 import { StoreExemptActions } from './StoreExemptActions';
@@ -15,9 +15,7 @@ export const metadata: Metadata = {
 
 async function getSessionUser() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login?redirect=/admin/stores');
 
   const admin = createAdminClient();
@@ -64,13 +62,14 @@ export default async function AdminStoresPage() {
 
   // Resolve owner emails in bulk (concurrent, not sequential) from auth.users.
   const ownerIds = [...new Set((stores ?? []).map((s) => s.owner_id).filter(Boolean))] as string[];
-  const userResults = await Promise.all(
-    ownerIds.map((id) => admin.auth.admin.getUserById(id)),
-  );
+  // public.users.email is copied from the auth user on signup (handle_new_user).
+  const { data: owners } = ownerIds.length
+    ? await admin.from('users').select('id, email').in('id', ownerIds)
+    : { data: [] };
   const emailByOwnerId = new Map<string, string>();
-  userResults.forEach(({ data }) => {
-    if (data?.user?.id && data.user.email) {
-      emailByOwnerId.set(data.user.id, data.user.email);
+  (owners ?? []).forEach((owner) => {
+    if (owner.email) {
+      emailByOwnerId.set(owner.id, owner.email);
     }
   });
 

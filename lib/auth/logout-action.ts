@@ -1,7 +1,8 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { createServerClient } from '@/lib/supabase/server';
+import { auth } from './better-auth';
 
 /**
  * Server Action invoked via <form action={logoutAction}>.
@@ -12,7 +13,6 @@ import { createServerClient } from '@/lib/supabase/server';
  * naturally with redirect().
  */
 export async function logoutAction() {
-  const supabase = await createServerClient();
-  await supabase.auth.signOut();
+  await auth.api.signOut({ headers: await headers() });
   redirect('/');
 }

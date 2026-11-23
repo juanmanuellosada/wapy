@@ -35,6 +35,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createAdminClient: () => {
     throw new Error('createAdminClient no se usa en el camino "render" de estos tests');
   },
+  createAnonClient: () => fakeAnon,
 }));
 
 type Row = Record<string, unknown>;

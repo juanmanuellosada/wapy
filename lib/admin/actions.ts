@@ -2,7 +2,8 @@
 
 import { randomBytes } from 'crypto';
 import { revalidatePath } from 'next/cache';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
+import { auth } from '@/lib/auth/better-auth';
 import { sendInviteEmail } from '@/lib/email';
 import { preApproval } from '@/lib/mercadopago';
 import { addEmailSchema } from './schemas';
@@ -11,7 +12,7 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
 
 async function requireSuperadmin() {
   const supabase = await createServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) throw new Error('UNAUTHORIZED');
   // Use admin client for role lookup to bypass RLS. The user.id comes from
   // the validated session above; this is safe.
@@ -257,8 +258,8 @@ export async function adminDeleteStore({
       await admin.from('leads').update({ approved_by: null }).eq('approved_by', ownerId);
       // Delete public.users explicitly before removing auth.users
       await admin.from('users').delete().eq('id', ownerId);
-      // Delete auth.users (service-role admin client required)
-      await admin.auth.admin.deleteUser(ownerId);
+      // Delete the Better Auth user (sessions and accounts cascade).
+      await (await auth.$context).internalAdapter.deleteUser(ownerId);
     } catch (err) {
       console.error('[admin/adminDeleteStore] owner delete failed:', err);
     }

@@ -3,7 +3,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { validateCoupon } from '@/lib/store/coupons/actions';
 import {
   resolveTieredPrice,
@@ -958,9 +958,7 @@ export async function getOrderNetAmount(orderId: string): Promise<number | null>
 
 async function requireOwnerStore() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login');
   const admin = createAdminClient();
   const { data: store } = await admin

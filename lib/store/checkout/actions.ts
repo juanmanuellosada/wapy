@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { buildAuthorizationUrl, getStoreMpConnectionStatus } from '@/lib/store/checkout/oauth';
 import { createCheckoutPreference } from '@/lib/store/checkout/mp-client';
 import { createPendingOrder } from '@/lib/store/orders/actions';
@@ -15,9 +15,7 @@ import { isPubliclyAvailable } from '@/lib/subscription/state';
 
 async function requireOwner() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login');
   return user;
 }

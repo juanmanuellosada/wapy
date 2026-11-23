@@ -1,49 +1,27 @@
 import 'server-only';
-import { createServerClient as _createServerClient } from '@supabase/ssr';
-import { createClient } from '@supabase/supabase-js';
-import { cookies } from 'next/headers';
+import { headers } from 'next/headers';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { auth, type AuthUser } from '@/lib/auth/better-auth';
+import { postgrestClient, signPostgrestToken } from './postgrest';
 import type { Database } from './types';
 
+export { createAdminClient, createAnonClient } from './postgrest';
+
 /**
- * Server client for use in Server Components, Route Handlers, and Server Actions.
- * Respects the current user's session via cookies.
+ * The signed-in user from the Better Auth session cookie, or null.
+ * Replaces supabase.auth.getUser().
  */
-export async function createServerClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!url) throw new Error('Missing env var: NEXT_PUBLIC_SUPABASE_URL');
-  if (!key) throw new Error('Missing env var: NEXT_PUBLIC_SUPABASE_ANON_KEY');
-
-  const cookieStore = await cookies();
-
-  return _createServerClient<Database>(url, key, {
-    cookies: {
-      getAll: () => cookieStore.getAll(),
-      setAll: (cookiesToSet) => {
-        cookiesToSet.forEach(({ name, value, options }) => {
-          cookieStore.set(name, value, options);
-        });
-      },
-    },
-  });
+export async function getAuthUser(): Promise<AuthUser | null> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  return session ? { id: session.user.id, email: session.user.email } : null;
 }
 
 /**
- * Admin client for privileged server-side operations (e.g. managing whitelist).
- * Uses the service role key — bypasses RLS. Never expose to the browser.
+ * Client for Server Components, Route Handlers and Server Actions that runs
+ * as the signed-in user (RLS applies), or as anon without a session.
  */
-export function createAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!url) throw new Error('Missing env var: NEXT_PUBLIC_SUPABASE_URL');
-  if (!serviceKey) throw new Error('Missing env var: SUPABASE_SERVICE_ROLE_KEY');
-
-  return createClient<Database>(url, serviceKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
+export async function createServerClient(): Promise<SupabaseClient<Database>> {
+  const user = await getAuthUser();
+  return postgrestClient(signPostgrestToken(user ? { role: 'authenticated', sub: user.id } : { role: 'anon' }));
 }
+

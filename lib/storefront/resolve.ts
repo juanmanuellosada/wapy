@@ -1,6 +1,5 @@
 import { cache } from 'react';
-import { createClient } from '@supabase/supabase-js';
-import { createAdminClient } from '@/lib/supabase/server';
+import { createAdminClient, createAnonClient } from '@/lib/supabase/server';
 import type { Database, Json } from '@/lib/supabase/types';
 import type { Tables } from '@/lib/supabase/types';
 import { isPubliclyAvailable } from '@/lib/subscription/state';
@@ -113,15 +112,6 @@ export type Resolution =
   | { kind: 'maintenance'; store: PublicMaintenanceStore }
   | { kind: 'not_found' };
 
-function createAnonClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url) throw new Error('Missing env var: NEXT_PUBLIC_SUPABASE_URL');
-  if (!key) throw new Error('Missing env var: NEXT_PUBLIC_SUPABASE_ANON_KEY');
-  return createClient<Database>(url, key, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-}
 
 async function _resolveStoreSlug(slug: string): Promise<Resolution> {
   const anon = createAnonClient();

@@ -254,8 +254,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
             let ownerEmail: string | null = null;
             if (store?.owner_id) {
-              const { data: ownerData } = await admin.auth.admin.getUserById(store.owner_id);
-              ownerEmail = ownerData?.user?.email ?? null;
+              const { data: ownerData } = await admin
+                .from('users')
+                .select('email')
+                .eq('id', store.owner_id)
+                .maybeSingle();
+              ownerEmail = ownerData?.email ?? null;
             }
 
             const results = await Promise.allSettled([

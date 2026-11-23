@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
-import { createBrowserClient } from '@/lib/supabase/client';
 import { resetPasswordAction } from '@/lib/auth/actions';
 import { resetPasswordSchema, ResetPasswordInput } from '@/lib/auth/schemas';
 import { FormField } from '../components/FormField';
@@ -13,12 +12,10 @@ import { SubmitButton } from '../components/SubmitButton';
 
 type SessionStatus = 'loading' | 'ready' | 'invalid';
 
-const SESSION_CHECK_TIMEOUT_MS = 5000;
-
 export default function ResetPasswordPage() {
   const router = useRouter();
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('loading');
-  const [invalidReason, setInvalidReason] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState('');
   const [state, formAction, isPending] = useActionState(resetPasswordAction, null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -43,64 +40,23 @@ export default function ResetPasswordPage() {
     const fd = new FormData();
     fd.set('password', data.password);
     fd.set('confirmPassword', data.confirmPassword);
+    fd.set('token', resetToken);
     formAction(fd);
   };
 
   useEffect(() => {
-    // Supabase Auth can send the recovery token two ways depending on the
-    // configured flow: PKCE (`?code=...` query param) or implicit
-    // (`#access_token=...` hash). We support both without assuming which is active.
-    const supabase = createBrowserClient();
-    let resolved = false;
-
-    const markReady = () => {
-      if (resolved) return;
-      resolved = true;
-      // Strip the code/hash so a page refresh doesn't retry an already-consumed token.
-      window.history.replaceState(null, '', window.location.pathname);
-      setSessionStatus('ready');
-    };
-
-    const markInvalid = (reason?: string) => {
-      if (resolved) return;
-      resolved = true;
-      if (reason) setInvalidReason(reason);
-      setSessionStatus('invalid');
-    };
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') {
-        markReady();
-      }
-    });
-
+    // Better Auth validates the emailed link and redirects here with
+    // ?token=<reset token>, or ?error=INVALID_TOKEN when it expired or was used.
     const params = new URLSearchParams(window.location.search);
-    const errorDescription = params.get('error_description') ?? params.get('error');
-    const code = params.get('code');
-    const hasHashToken = window.location.hash.includes('access_token');
-
-    if (errorDescription) {
-      markInvalid(errorDescription);
-    } else if (code) {
-      supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
-        if (error) markInvalid(error.message);
-        else markReady();
-      });
-    } else if (hasHashToken) {
-      // Implicit flow: the onAuthStateChange listener above will fire PASSWORD_RECOVERY.
-    } else {
-      // Safety net: a session may already be active (e.g. re-render after it resolved).
-      supabase.auth.getSession().then(({ data }) => {
-        if (data.session) markReady();
-      });
+    const token = params.get('token');
+    // Strip the token so a refresh or a shared screenshot does not expose it.
+    window.history.replaceState(null, '', window.location.pathname);
+    if (params.get('error') || !token) {
+      setSessionStatus('invalid');
+      return;
     }
-
-    const timeout = setTimeout(() => markInvalid(), SESSION_CHECK_TIMEOUT_MS);
-
-    return () => {
-      clearTimeout(timeout);
-      authListener.subscription.unsubscribe();
-    };
+    setResetToken(token);
+    setSessionStatus('ready');
   }, []);
 
   if (sessionStatus === 'loading') {
@@ -118,7 +74,6 @@ export default function ResetPasswordPage() {
         <h1 className="text-xl font-bold text-[#16222E] mb-2">Link inválido o expirado</h1>
         <p className="text-sm text-[#16222E]/60 mb-6">
           Este link de recuperación ya no es válido. Podés solicitar uno nuevo.
-          {invalidReason && <span className="block mt-1 text-xs">({invalidReason})</span>}
         </p>
         <Link
           href="/forgot-password"

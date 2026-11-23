@@ -2,7 +2,7 @@
 
 import * as Sentry from '@sentry/nextjs';
 import { revalidatePath } from 'next/cache';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { sendInviteEmail, sendNewLeadEmail } from '@/lib/email';
 import { TRIAL_DAYS } from '@/lib/subscription/constants';
 import { leadFormSchema, normalizeWhatsapp } from './schemas';
@@ -15,9 +15,7 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
 
 async function requireSuperadmin() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) throw new Error('UNAUTHORIZED');
   // Use admin client for role lookup to bypass RLS. The user.id comes from
   // the validated session above; this is safe.

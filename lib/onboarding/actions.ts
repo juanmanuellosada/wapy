@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { resolveTrialEndsAt } from './trial';
 import { basicsSchema } from './schemas';
 import { stepIndexFor, nextStepName } from './steps';
@@ -31,9 +31,7 @@ export {
 
 async function requireOwner() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login?redirect=/onboarding');
   return user;
 }

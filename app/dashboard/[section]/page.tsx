@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { createServerClient } from '@/lib/supabase/server';
+import { createServerClient, getAuthUser } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { DashboardShell } from '../components/DashboardShell';
 import { InfoPanel } from '../components/InfoPanel';
@@ -61,9 +61,7 @@ export default async function DashboardSectionPage({
   if (!isValidSection(section)) notFound();
 
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
 
   if (!user) redirect('/login?redirect=/dashboard');
 

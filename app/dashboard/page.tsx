@@ -1,4 +1,4 @@
-import { createServerClient } from '@/lib/supabase/server';
+import { createServerClient, getAuthUser } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import { getStoreState } from '@/lib/onboarding/state';
 import { getSubscriptionState } from '@/lib/subscription/state';
@@ -7,9 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function DashboardPage() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
 
   if (!user) {
     redirect('/login?redirect=/dashboard');

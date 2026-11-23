@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { AdminShell } from '../_components/AdminShell';
 import { AddEmailForm } from '../AddEmailForm';
 import { WhitelistTable } from '../WhitelistTable';
@@ -13,9 +13,7 @@ export const metadata: Metadata = {
 
 async function getSessionUser() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login?redirect=/admin/whitelist');
 
   // Use admin client for role lookup — anon with RLS can fail in edge cases.

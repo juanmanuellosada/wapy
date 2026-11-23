@@ -1,21 +1,18 @@
 "use server";
 
-import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAnonClient } from "@/lib/supabase/server";
+
 
 // We use an untyped client here because the generated Database types don't
 // include the new RPCs until `supabase gen types` is re-run after the migration.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnonClient = ReturnType<typeof createClient<any>>;
+type AnonClient = SupabaseClient<any>;
 
-function createAnonClient(): AnonClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url) throw new Error("Missing env var: NEXT_PUBLIC_SUPABASE_URL");
-  if (!key) throw new Error("Missing env var: NEXT_PUBLIC_SUPABASE_ANON_KEY");
-  return createClient(url, key, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+function createUntypedAnonClient(): AnonClient {
+  return createAnonClient() as unknown as AnonClient;
 }
+
 
 /**
  * Returns product IDs ordered by units sold (most sold first) for the given
@@ -31,7 +28,7 @@ export async function getTopSellers(
   limit = 10
 ): Promise<string[]> {
   try {
-    const anon = createAnonClient();
+    const anon = createUntypedAnonClient();
     const { data, error } = await anon.rpc("storefront_top_sellers", {
       p_store_id: storeId,
       p_days: days,
@@ -67,7 +64,7 @@ export async function getRelatedProductIds(
   limit = 6
 ): Promise<string[]> {
   try {
-    const anon = createAnonClient();
+    const anon = createUntypedAnonClient();
     const { data, error } = await anon.rpc("storefront_co_purchased", {
       p_product_id: productId,
       p_store_id: storeId,

@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { preApproval, createSubscriptionPreapproval } from '@/lib/mercadopago';
 import type { PlanId } from '@/lib/plans/limits';
 
@@ -12,9 +12,7 @@ import type { PlanId } from '@/lib/plans/limits';
 
 async function requireOwner() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login');
   return user;
 }
@@ -33,9 +31,7 @@ async function requireOwnerStore() {
 
 async function requireSuperadmin() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) throw new Error('UNAUTHORIZED');
   const admin = createAdminClient();
   const { data: row } = await admin

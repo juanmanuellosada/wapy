@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { createServerClient, createAdminClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 
 // ---------------------------------------------------------------------------
 // Auth guard (mirrors pattern in lib/store/actions.ts)
@@ -9,9 +9,7 @@ import { createServerClient, createAdminClient } from '@/lib/supabase/server';
 
 async function requireOwnerStore() {
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) redirect('/login');
   const admin = createAdminClient();
   const { data: store } = await admin

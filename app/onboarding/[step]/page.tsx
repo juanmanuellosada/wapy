@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { createServerClient } from '@/lib/supabase/server';
+import { createServerClient, getAuthUser } from '@/lib/supabase/server';
 import { getStoreState } from '@/lib/onboarding/state';
 import { STEP_NAMES, stepIndexFor, stepNameFor, visibleSteps } from '@/lib/onboarding/steps';
 import type { StepName } from '@/lib/onboarding/steps';
@@ -47,9 +47,7 @@ export default async function OnboardingStepPage({ params, searchParams }: Props
   const requestedStep = step as StepName;
 
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
 
   if (!user) {
     redirect(`/login?redirect=/onboarding/${step}`);

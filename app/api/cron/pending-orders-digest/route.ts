@@ -82,8 +82,12 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       if (orders.length === 0) continue;
 
       try {
-        const { data: ownerData } = await admin.auth.admin.getUserById(store.owner_id);
-        const ownerEmail = ownerData?.user?.email ?? null;
+        const { data: ownerData } = await admin
+          .from('users')
+          .select('email')
+          .eq('id', store.owner_id)
+          .maybeSingle();
+        const ownerEmail = ownerData?.email ?? null;
 
         if (!ownerEmail) {
           skippedNoEmail += 1;
