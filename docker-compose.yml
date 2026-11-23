@@ -1,0 +1,68 @@
+# Local copy of wapy without Supabase: app + Postgres 17 + PostgREST.
+# Not used in production (Coolify builds the Dockerfile directly).
+#
+#   ./scripts/vps/pull-supabase-db.sh   # once: real schema, data and users
+#   docker compose up -d --build
+#
+# App: http://localhost:3000. Sign in with a real wapy account and its usual
+# password (hashes are imported from Supabase Auth).
+#
+# Safe by default: no Mercado Pago, Resend or Supabase Storage keys are set,
+# so the local copy cannot charge, email or touch production files. Emails
+# that would be sent are printed to the app log instead.
+# All values below are local-only placeholders.
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_APP_URL: http://localhost:3000
+        NEXT_PUBLIC_SUPABASE_URL: https://gtiujuarwoatjekmljhn.supabase.co
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/wapy
+      POSTGREST_URL: http://rest:3000
+      POSTGREST_JWT_SECRET: local-postgrest-jwt-secret-not-for-production
+      BETTER_AUTH_SECRET: local-better-auth-secret-not-for-production-0000
+      BETTER_AUTH_URL: http://localhost:3000
+      CRON_SECRET: local-cron-secret
+    depends_on:
+      db:
+        condition: service_healthy
+      rest:
+        condition: service_started
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: wapy
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - ./docker/db/init:/docker-entrypoint-initdb.d:ro
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "wapy"]
+      interval: 2s
+      retries: 60
+
+  # PostgREST: serves the supabase-js .from()/.rpc() calls. Reachable only
+  # from the app (and from localhost for `npm run dev`).
+  rest:
+    image: postgrest/postgrest:v14.5
+    environment:
+      PGRST_DB_URI: postgres://authenticator:authenticator@db:5432/wapy
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: local-postgrest-jwt-secret-not-for-production
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

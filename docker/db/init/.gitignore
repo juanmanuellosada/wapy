@@ -1,0 +1,5 @@
+# Generated from the live Supabase project by scripts/vps/pull-supabase-db.sh.
+# They contain real customer data and password hashes: never commit them.
+10-schema.sql
+20-auth-users.sql
+40-data.sql

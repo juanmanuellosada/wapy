@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
+  // Self-contained server for the Docker image (VPS / Coolify).
+  output: "standalone",
   images: {
     unoptimized: true,
     remotePatterns: [
