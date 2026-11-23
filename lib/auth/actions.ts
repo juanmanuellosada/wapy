@@ -9,6 +9,11 @@ import { signupSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } 
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
 
+/** Same-site relative path only: rejects `//host` and `/\\host` (open redirect). */
+function isSafeRelativePath(path: string | undefined): path is string {
+  return !!path && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\');
+}
+
 async function getOwnerDestination(userId: string, redirectTo?: string): Promise<string> {
   // Check if owner has a published store → go to /dashboard
   const admin = createAdminClient();
@@ -21,7 +26,7 @@ async function getOwnerDestination(userId: string, redirectTo?: string): Promise
   const hasPublished = store?.status === 'published' || store?.status === 'paused';
   const defaultDest = hasPublished ? '/dashboard' : '/onboarding';
 
-  if (redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('/admin')) {
+  if (isSafeRelativePath(redirectTo) && !redirectTo.startsWith('/admin')) {
     return redirectTo;
   }
   return defaultDest;
@@ -29,7 +34,7 @@ async function getOwnerDestination(userId: string, redirectTo?: string): Promise
 
 function getRoleDestination(role: string, redirectTo?: string): string {
   // Honor an explicit redirect param only for paths that make sense per role
-  if (redirectTo && redirectTo.startsWith('/')) {
+  if (isSafeRelativePath(redirectTo)) {
     // Owners must not be redirected to /admin
     if (role === 'superadmin') return redirectTo;
     if (!redirectTo.startsWith('/admin')) return redirectTo;

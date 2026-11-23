@@ -133,8 +133,12 @@ async function main() {
   for (const store of pending) {
     let email: string | null = null;
     try {
-      const { data: ownerData } = await admin.auth.admin.getUserById(store.owner_id);
-      email = ownerData?.user?.email ?? null;
+      const { data: ownerData } = await admin
+        .from('users')
+        .select('email')
+        .eq('id', store.owner_id)
+        .maybeSingle();
+      email = ownerData?.email ?? null;
 
       if (!email) {
         skippedNoEmail += 1;

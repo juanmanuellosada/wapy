@@ -3,6 +3,8 @@ import { nextCookies } from 'better-auth/next-js';
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import bcrypt from 'bcryptjs';
 import { Pool } from 'pg';
+import { APIError } from 'better-auth/api';
+import { validateWhitelistSignup } from './validation';
 import { sendConfirmSignupEmail, sendPasswordResetEmail } from '@/lib/email';
 
 /**
@@ -42,6 +44,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
+    // A reset link proves control of the inbox: drop every other session.
+    revokeSessionsOnPasswordReset: true,
     password: {
       hash: (password) => hashPassword(password),
       verify: ({ hash, password }) =>
@@ -58,6 +62,20 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => {
       deliver(user.email, url, sendConfirmSignupEmail);
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        // wapy is invite-only. signupAction validates first, but
+        // /api/auth/sign-up/email is public, so the rule lives here too.
+        before: async (user) => {
+          const result = await validateWhitelistSignup({ email: user.email });
+          if ('error' in result) {
+            throw new APIError('FORBIDDEN', { code: 'NOT_INVITED', message: 'This email is not invited.' });
+          }
+        },
+      },
     },
   },
   plugins: [nextCookies()],

@@ -1,5 +1,6 @@
-import 'server-only';
-import { createAdminClient } from '@/lib/supabase/server';
+// Imported by the Better Auth config, which proxy.ts also loads, so it uses
+// the request-independent admin client and no `server-only` guard.
+import { createAdminClient } from '@/lib/supabase/postgrest';
 
 const INVITE_TTL_DAYS = 7;
 
