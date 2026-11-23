@@ -1,0 +1,25 @@
+{
+  "name": "wapy-vps-auth-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down -v",
+    "import-users": "tsx import-users.ts",
+    "test": "tsx run-checks.ts"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "^1.7.27",
+    "@better-auth/mcp": "^1.7.27",
+    "@supabase/supabase-js": "^2.106.1",
+    "bcryptjs": "^3.0.3",
+    "better-auth": "^1.7.27",
+    "jose": "^6.2.18",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15"
+  }
+}
