@@ -16,7 +16,7 @@ Production stays on Vercel + Supabase during this whole feature.
 - T2 (S5) inline — S3 storage adapter behind `createAdminClient().storage`; logo delete moves to a server action. done: 0f5bd5a (324 tests green).
 - T3 (S3) inline — Coolify: `wapy-db`, `wapy-rest` (PostgREST), `wapy-s3` (RustFS), app `wapy` on branch `vps`. done.
 - T4 (S2, S3) inline — load schema/users/data into `wapy-db`; copy bucket files to `wapy-s3`; rewrite stored URLs. done: `scripts/vps/rewrite-storage-urls.sql`.
-- T5 (S4) inline — end-to-end checks; user signs in with their own account.
+- T5 (S4) inline — end-to-end checks; user signs in with their own account. pending: user's own login (everything else verified).
 
 ## Log
 
@@ -25,3 +25,4 @@ Production stays on Vercel + Supabase during this whole feature.
 - L3: Coolify project `wapy` (g8wnbymy51n4tdtjfcd38clf): `wapy-db` 6aceyfezlo9sdctoxi53ixxj, `wapy-s3` ae17yz3wqgdnfcn1e3wsze7o, `wapy-rest` zhzqq5zyfknzsxy4ubt8tbuu (no domain), app `wapy` cm2p0si0paggjs98tw6buuq3. Branch `vps` pushed (user approved).
 - L4: DB counts identical to Supabase for all 18 tables; 51 policies; 11 users. Files: 2004/2005 copied (skipped a 100-byte test file Supabase itself answers 400 for); counts per bucket equal; 15/15 sampled files byte-identical; 823/823 URLs rewritten. 11 product image URLs were already broken in production (Supabase 400).
 - L5: Copy was indexable → host-scoped `X-Robots-Tag: noindex` for `*.sslip.io`.
+- L6: Independent verifier (Risk: item 2, logo delete guard): guard sound; minor fixes applied in ca432a3 (delete batches of 1000, trimmed rewrite source). Redeployed; Coolify API token revoked; temp secrets and helpers removed from the VPS.
