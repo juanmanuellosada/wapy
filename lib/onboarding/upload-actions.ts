@@ -3,6 +3,7 @@
 import { createServerClient, createAdminClient, getAuthUser } from '@/lib/supabase/server';
 import { MAX_SIZE_BYTES, validateLogoFile, validateProductImageFile } from './storage';
 import { optimizeImage } from '@/lib/images/optimize';
+import { pathFromPublicUrl } from '@/lib/storage/s3';
 
 type LogoUploadResult =
   | { ok: true; url: string }
@@ -183,4 +184,36 @@ export async function uploadProductImageAction(formData: FormData): Promise<Prod
 
   const { data } = admin.storage.from('product-images').getPublicUrl(path);
   return { ok: true, url: data.publicUrl };
+}
+
+type DeleteLogoResult =
+  | { ok: true }
+  | { ok: false; error: 'unauthorized' | 'not_owner' | 'invalid_url' | 'delete_failed' };
+
+/**
+ * Server Action: delete a store's logo file. Only files inside the store's own
+ * folder (`{storeId}/...`) can be removed, and only by the store owner.
+ */
+export async function deleteStoreLogoAction(storeId: string, url: string): Promise<DeleteLogoResult> {
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: 'unauthorized' };
+
+  const serverClient = await createServerClient();
+  const { data: store } = await serverClient
+    .from('stores')
+    .select('id')
+    .eq('id', storeId)
+    .eq('owner_id', user.id)
+    .maybeSingle();
+  if (!store) return { ok: false, error: 'not_owner' };
+
+  const path = pathFromPublicUrl(url, 'store-logos');
+  if (!path || !path.startsWith(`${storeId}/`)) return { ok: false, error: 'invalid_url' };
+
+  const { error } = await createAdminClient().storage.from('store-logos').remove([path]);
+  if (error) {
+    console.warn('[deleteStoreLogoAction] failed:', error);
+    return { ok: false, error: 'delete_failed' };
+  }
+  return { ok: true };
 }

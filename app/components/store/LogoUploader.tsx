@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import { ImageUpload } from './ImageUpload';
-import { deleteImage } from '@/lib/onboarding/storage';
-import { uploadStoreLogoAction } from '@/lib/onboarding/upload-actions';
+import { deleteStoreLogoAction, uploadStoreLogoAction } from '@/lib/onboarding/upload-actions';
 import { saveLogoUrl } from '@/lib/store/actions';
 
 type Props = {
@@ -34,7 +33,7 @@ export function LogoUploader({ storeId, initialUrl, onUrlChange }: Props) {
 
   const handleDelete = async () => {
     if (logoUrl) {
-      await deleteImage(logoUrl, 'store-logos');
+      await deleteStoreLogoAction(storeId, logoUrl);
       await saveLogoUrl(null);
     }
     setLogoUrl(null);

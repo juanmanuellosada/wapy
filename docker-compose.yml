@@ -7,8 +7,9 @@
 # App: http://localhost:3000. Sign in with a real wapy account and its usual
 # password (hashes are imported from Supabase Auth).
 #
-# Safe by default: no Mercado Pago, Resend or Supabase Storage keys are set,
-# so the local copy cannot charge, email or touch production files. Emails
+# Safe by default: no Mercado Pago, Resend or S3 (RustFS) keys are set, so
+# the local copy cannot charge, email or touch production files (images are
+# read from their public URLs; uploads fail). Emails
 # that would be sent are printed to the app log instead.
 # All values below are local-only placeholders.
 
@@ -18,7 +19,6 @@ services:
       context: .
       args:
         NEXT_PUBLIC_APP_URL: http://localhost:3000
-        NEXT_PUBLIC_SUPABASE_URL: https://gtiujuarwoatjekmljhn.supabase.co
     ports:
       - "127.0.0.1:3000:3000"
     environment:

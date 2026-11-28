@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './types';
+import { createS3Storage, type S3Storage } from '@/lib/storage/s3';
 
 /**
  * Data access goes through PostgREST on our own Postgres (no Supabase).
@@ -53,22 +54,15 @@ export function createAnonClient(): SupabaseClient<Database> {
  * which bypasses RLS and is the role the billing/payment triggers allow to
  * write protected columns.
  *
- * Storage still lives in Supabase until it moves to the VPS: `.storage` goes
- * to Supabase Storage when NEXT_PUBLIC_SUPABASE_URL and
- * SUPABASE_SERVICE_ROLE_KEY are set, and fails otherwise, so a local copy
- * never touches production files.
+ * `.storage` is S3 (RustFS on the VPS), with the same buckets, paths and
+ * `{ data, error }` results the code used with Supabase Storage. It throws
+ * when the S3_* env vars are missing, so a local copy never touches real files.
  */
-export function createAdminClient(): SupabaseClient<Database> {
+export function createAdminClient(): AdminClient {
   const client = postgrestClient(signPostgrestToken({ role: 'service_role' }));
-  Object.defineProperty(client, 'storage', { get: supabaseStorage });
-  return client;
+  let storage: S3Storage | undefined;
+  Object.defineProperty(client, 'storage', { get: () => (storage ??= createS3Storage()) });
+  return client as unknown as AdminClient;
 }
 
-function supabaseStorage(): SupabaseClient['storage'] {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) {
-    throw new Error('Supabase Storage is not configured (NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).');
-  }
-  return createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } }).storage;
-}
+export type AdminClient = Omit<SupabaseClient<Database>, 'storage'> & { storage: S3Storage };
