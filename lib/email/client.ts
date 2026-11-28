@@ -1,21 +1,39 @@
 import { render } from '@react-email/render';
-import { Resend } from 'resend';
+import nodemailer, { type Transporter } from 'nodemailer';
 import * as React from 'react';
 
-// Lazy singleton — instantiated on first send, not at import time.
-let _resend: Resend | null = null;
+/**
+ * Email goes out through SMTP (Amazon SES in production).
+ *
+ * SMTP_SECURE=true uses TLS from the start (port 465); otherwise the
+ * connection upgrades with STARTTLS (port 587).
+ *
+ * EMAIL_ONLY_TO (comma-separated) restricts delivery to those addresses and
+ * only logs the rest. Copies of production (the VPS temporary subdomain) set
+ * it so crons and auth flows never email real customers.
+ */
+let _mailer: Transporter | null = null;
 
-function getResend(): Resend {
-  if (!_resend) {
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) {
-      throw new Error(
-        'Missing env var: RESEND_API_KEY. Set it in .env.local (dev) or Vercel env vars (prod).',
-      );
-    }
-    _resend = new Resend(apiKey);
+function getMailer(): Transporter {
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_SECURE } = process.env;
+  if (!SMTP_HOST) throw new Error('Email is not configured: missing env var SMTP_HOST');
+  if (!_mailer) {
+    const secure = SMTP_SECURE === 'true';
+    _mailer = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT ? Number(SMTP_PORT) : secure ? 465 : 587,
+      secure,
+      ...(SMTP_USER ? { auth: { user: SMTP_USER, pass: SMTP_PASS ?? '' } } : {}),
+    });
   }
-  return _resend;
+  return _mailer;
+}
+
+function isAllowedRecipient(to: string): boolean {
+  const only = process.env.EMAIL_ONLY_TO;
+  if (!only) return true;
+  const allowed = only.split(',').map((a) => a.trim().toLowerCase()).filter(Boolean);
+  return allowed.includes(to.trim().toLowerCase());
 }
 
 const FROM = 'Wapy <hola@wapy.com.ar>';
@@ -29,10 +47,14 @@ interface SendEmailOptions {
 }
 
 export async function sendEmail({ to, subject, react, replyTo, headers }: SendEmailOptions) {
-  const html = await render(react);
-  const resend = getResend();
+  const mailer = getMailer();
+  if (!isAllowedRecipient(to)) {
+    console.info(`[email] skipped (EMAIL_ONLY_TO) to=${to} subject=${subject}`);
+    return { id: null, skipped: true as const };
+  }
 
-  const { data, error } = await resend.emails.send({
+  const html = await render(react);
+  const info = await mailer.sendMail({
     from: FROM,
     to,
     subject,
@@ -44,8 +66,5 @@ export async function sendEmail({ to, subject, react, replyTo, headers }: SendEm
       ...headers,
     },
   });
-
-  if (error) throw new Error(`Resend error: ${error.message}`);
-
-  return data;
+  return { id: info.messageId };
 }

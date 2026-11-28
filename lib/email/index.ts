@@ -53,7 +53,7 @@ export async function sendNewLeadEmail({ lead }: { lead: LeadRow }) {
 }
 
 // ---------------------------------------------------------------------------
-// Emails de auth (disparados por el Send Email Hook)
+// Emails de auth (los dispara Better Auth: lib/auth/better-auth.ts)
 // ---------------------------------------------------------------------------
 
 export async function sendPasswordResetEmail({ to, url }: { to: string; url: string }) {

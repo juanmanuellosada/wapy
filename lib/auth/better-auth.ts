@@ -19,14 +19,14 @@ const databaseUrl = process.env.DATABASE_URL;
 
 /**
  * Sends an auth email without awaiting it (avoids timing leaks). Without
- * RESEND_API_KEY (local copy) the link is logged instead of emailed.
+ * SMTP_HOST (local copy) the link is logged instead of emailed.
  */
 function deliver(
   to: string,
   url: string,
   send: (args: { to: string; url: string }) => Promise<unknown>,
 ) {
-  if (!process.env.RESEND_API_KEY) {
+  if (!process.env.SMTP_HOST) {
     console.info(`[auth email] to=${to} url=${url}`);
     return;
   }
