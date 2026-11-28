@@ -14,6 +14,17 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // Copies on the VPS temporary domain (*.sslip.io) duplicate real stores:
+  // keep them out of search engines. Production domains are not affected.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "(?<host>.+\\.sslip\\.io)" }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+    ];
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: '10mb',
