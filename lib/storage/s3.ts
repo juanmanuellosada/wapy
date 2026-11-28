@@ -16,6 +16,8 @@ import {
  */
 export type Bucket = 'product-images' | 'store-logos' | 'store-banners';
 
+const DELETE_BATCH = 1000;
+
 type Result<T> = { data: T; error: null } | { data: null; error: Error };
 
 function config() {
@@ -73,20 +75,21 @@ export function createS3Storage() {
           }
         },
 
+        /** Deletes in batches of 1000 keys, the most S3 accepts per request. */
         async remove(paths: string[]): Promise<Result<{ name: string }[]>> {
-          if (paths.length === 0) return { data: [], error: null };
           try {
-            const res = await client.send(
-              new DeleteObjectsCommand({
-                Bucket: bucket,
-                Delete: { Objects: paths.map((Key) => ({ Key })), Quiet: true },
-              })
-            );
-            const failed = res.Errors ?? [];
-            if (failed.length > 0) {
-              const detail = failed.map((f) => `${f.Key}: ${f.Message ?? f.Code}`).join(', ');
-              return { data: null, error: new Error(`Could not delete ${detail}`) };
+            const failed: string[] = [];
+            for (let i = 0; i < paths.length; i += DELETE_BATCH) {
+              const batch = paths.slice(i, i + DELETE_BATCH);
+              const res = await client.send(
+                new DeleteObjectsCommand({
+                  Bucket: bucket,
+                  Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+                })
+              );
+              for (const f of res.Errors ?? []) failed.push(`${f.Key}: ${f.Message ?? f.Code}`);
             }
+            if (failed.length > 0) return { data: null, error: new Error(`Could not delete ${failed.join(', ')}`) };
             return { data: paths.map((name) => ({ name })), error: null };
           } catch (e) {
             return { data: null, error: toError(e) };

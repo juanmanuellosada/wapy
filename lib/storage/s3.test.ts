@@ -75,6 +75,16 @@ describe('createS3Storage', () => {
     });
   });
 
+  it('splits removals into batches of 1000 keys (S3 limit)', async () => {
+    send.mockResolvedValue({ Errors: [] });
+    const paths = Array.from({ length: 2001 }, (_, i) => `s/${i}.webp`);
+    const { data, error } = await createS3Storage().from('product-images').remove(paths);
+
+    expect(error).toBeNull();
+    expect(data).toHaveLength(2001);
+    expect(send.mock.calls.map((c) => c[0].input.Delete.Objects.length)).toEqual([1000, 1000, 1]);
+  });
+
   it('reports per-object delete failures as an error', async () => {
     send.mockResolvedValueOnce({ Errors: [{ Key: 's/a.webp', Message: 'denied' }] });
     const { error } = await createS3Storage().from('product-images').remove(['s/a.webp']);

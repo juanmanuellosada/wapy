@@ -8,7 +8,7 @@
 --   psql ... -v ON_ERROR_STOP=1 -v from=https://<ref>.supabase.co \
 --            -v to=https://wapy-s3.18-231-64-171.sslip.io -f rewrite-storage-urls.sql
 BEGIN;
-SELECT set_config('wapy.url_from', :'from' || '/storage/v1/object/public/', true),
+SELECT set_config('wapy.url_from', rtrim(:'from', '/') || '/storage/v1/object/public/', true),
        set_config('wapy.url_to', rtrim(:'to', '/') || '/', true);
 
 DO $$
